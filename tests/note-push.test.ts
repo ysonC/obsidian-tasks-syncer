@@ -28,3 +28,47 @@ it("uses the saved link after both titles change, even with a conflicting title"
 	expect(service.createTask).toHaveBeenCalledOnce();
 	expect(service.completeTask).toHaveBeenCalledWith("list", "original");
 });
+
+function fixture() {
+	const links = new Map<string, string>();
+	const tasks: TaskItem[] = [];
+	const service = {
+		fetchTasks: vi.fn(async () => structuredClone(tasks)),
+		createTask: vi.fn(async (listId: string, { title }: { title: string }) => {
+			const item: TaskItem = { listId, title, id: String(tasks.length + 1), status: "open" };
+			tasks.push(item);
+			return item;
+		}),
+		completeTask: vi.fn(async (_list: string, id: string) => {
+			const item = tasks.find(task => task.id === id);
+			if (!item) throw new Error("Missing task");
+			item.status = "completed";
+		}),
+	};
+	const context = {
+		provider: "ticktick" as const, listId: "list", service,
+		loadLink: (key: string) => links.get(key),
+		saveLink: (key: string, id: string) => links.set(key, id),
+		assertCurrent: vi.fn(), written: vi.fn(), refresh: vi.fn(),
+	};
+	return { tasks, service, context, push: (text: string, path = "a.md") => pushNote(text, path, context) };
+}
+
+it.each(["Ship", "Ship ^sync-prod"])("serializes concurrent pushes of %s", async title => {
+	const { push, tasks, service } = fixture();
+	await Promise.all([push("- [ ] " + title), push("- [x] " + title), push("- [x] " + title)]);
+	expect(tasks).toHaveLength(1);
+	expect(tasks[0].status).toBe("completed");
+	expect(service.completeTask).toHaveBeenCalledOnce();
+});
+
+it("releases the queue after a partial failure and retries using the saved ID", async () => {
+	const { push, tasks, service } = fixture();
+	service.completeTask.mockRejectedValueOnce(new Error("offline"));
+	const note = "- [x] Ship ^sync-prod";
+	const first = push(note);
+	const retry = push(note);
+	await expect(first).rejects.toThrow(/offline/);
+	await expect(retry).resolves.toMatchObject({ created: 0, completed: 1 });
+	expect(tasks).toHaveLength(1);
+});

@@ -1,3 +1,4 @@
+import { queuePush } from "./push-queue";
 import { parseMarkdownTasks } from "./markdown-tasks";
 import { Plugin, TFile, normalizePath } from "obsidian";
 import { TaskSyncerSettingTab } from "./setting";
@@ -165,6 +166,7 @@ export default class TaskSyncerPlugin extends Plugin {
 	}
 	assertMutationContextCurrent(context: MutationContext): void {
 		if (
+			this.unloaded ||
 			this.settings.provider !== context.provider ||
 			this.providerSettings.selectedListId !== context.listId ||
 			this.generation !== context.generation ||
@@ -618,18 +620,20 @@ export default class TaskSyncerPlugin extends Plugin {
 		title: string,
 		dueDate?: string,
 	): Promise<boolean> {
-		this.assertMutationContextCurrent(context);
-		if (!context.listId)
-			throw new Error("Select a task list before syncing.");
-		const existing = await context.service.fetchTasks(context.listId, true);
-		this.assertMutationContextCurrent(context);
-		if (matchRemoteTask(existing, title).status !== "none") return false;
-		this.assertMutationContextCurrent(context);
-		await context.service.createTask(context.listId, { title, dueDate });
-		this.taskRevision++;
-		this.assertMutationContextCurrent(context);
-		await this.refreshViewAndCache();
-		return true;
+		return queuePush(context, async () => {
+			this.assertMutationContextCurrent(context);
+			if (!context.listId)
+				throw new Error("Select a task list before syncing.");
+			const existing = await context.service.fetchTasks(context.listId, true);
+			this.assertMutationContextCurrent(context);
+			if (matchRemoteTask(existing, title).status !== "none") return false;
+			this.assertMutationContextCurrent(context);
+			await context.service.createTask(context.listId, { title, dueDate });
+			this.taskRevision++;
+			this.assertMutationContextCurrent(context);
+			await this.refreshViewAndCache();
+			return true;
+		});
 	}
 
 	async gatherTasks(): Promise<Map<string, string>> {

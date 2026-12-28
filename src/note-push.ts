@@ -1,3 +1,4 @@
+import { queuePush } from "./push-queue";
 import { parseMarkdownTasks } from "./markdown-tasks";
 import { indexRemoteTasks, normalizedTitle, noteIdentity, matchLinkedTask } from "./task-matching";
 import type { ProviderId, TaskService } from "./types";
@@ -13,7 +14,11 @@ interface PushContext {
 	refresh(): Promise<void>;
 }
 
-export async function pushNote(content: string, path: string, context: PushContext) {
+export function pushNote(content: string, path: string, context: PushContext) {
+	return queuePush(context, () => executeNotePush(content, path, context));
+}
+
+async function executeNotePush(content: string, path: string, context: PushContext) {
 	const noteTasks = parseMarkdownTasks(content).map(task => ({
 		...task,
 		...noteIdentity(task.title, context.provider, context.listId, path),
