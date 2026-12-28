@@ -202,7 +202,9 @@ describe("TickTick system browser login", () => {
 		await vi.waitFor(() => expect(openExternal).toHaveBeenCalledWith(auth));
 		expect(BrowserWindow).not.toHaveBeenCalled();
 		expect(await waitForGet(url)).toContain("did not match");
-		expect(await waitForGet(url + "?code=other&state=wrong")).toContain("did not match");
+		expect(await waitForGet(url + "?code=other&state=wrong")).toContain("current login state");
+		expect(await waitForGet(url + "?code=other&state=original&state=wrong")).toContain("current login state");
+		expect(await waitForGet(url + "?code=other&state=original&extra=x")).toContain("path or query");
 		const callback = url + "/?code=test&state=original";
 		expect(await waitForGet(callback)).toContain("return to Obsidian");
 		await expect(result).resolves.toBe(callback);
@@ -220,4 +222,19 @@ describe("TickTick system browser login", () => {
 		vi.mocked(openExternal).mockRejectedValueOnce(new Error("browser unavailable"));
 		await expect(openTickTickAuthorization(auth, url)).rejects.toThrow(/default browser/);
 	});
+});
+
+it("reports a missing TickTick state without reflecting the code and still accepts the correct callback", async () => {
+	vi.stubGlobal("window", { setTimeout, clearTimeout });
+	try {
+		const url = "http://127.0.0.1:" + await getFreePort();
+		const result = openTickTickAuthorization("https://ticktick.com/oauth/authorize?state=expected", url);
+		const body = await waitForGet(url + "?code=private-value");
+		expect(body).toContain("did not return the login state");
+		expect(body).not.toContain("private-value");
+		await waitForGet(url + "?code=ok&state=expected");
+		await expect(result).resolves.toContain("code=ok");
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

@@ -111,12 +111,24 @@ function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: E
 		const callbackUrl = `${configuredRedirect.protocol}//${configuredRedirect.host}${request.url ?? "/"}`;
 		try {
 			const parsed = new URL(callbackUrl);
-			if (!isSameRedirect(parsed, configuredRedirect) || (expectedState && (
-				request.method !== "GET" || parsed.searchParams.get("state") !== expectedState ||
-				(!parsed.searchParams.get("code") && !parsed.searchParams.get("error"))
-			))) {
-				writeOAuthResponse(response, 404, "OAuth callback did not match this login request.");
+			if (!isSameRedirect(parsed, configuredRedirect)) {
+				writeOAuthResponse(response, 404, "OAuth callback did not match the registered path or query parameters.");
 				return;
+			}
+			if (expectedState) {
+				const states = parsed.searchParams.getAll("state");
+				const code = parsed.searchParams.get("code");
+				const error = parsed.searchParams.get("error");
+				if (request.method !== "GET" || (!code && !error)) {
+					writeOAuthResponse(response, 400, "OAuth callback did not match the expected response. No authorization result received.");
+					return;
+				}
+				if (states.length !== 1 || states[0] !== expectedState) {
+					const reason = !states.length ? "TickTick did not return the login state." :
+						"OAuth callback did not match the current login state.";
+					writeOAuthResponse(response, 400, reason + " Close old login tabs and start a new connection in Obsidian.");
+					return;
+				}
 			}
 			const error = parsed.searchParams.get("error");
 			writeOAuthResponse(response, error ? 400 : 200, error ? "OAuth authorization failed. You can return to Obsidian." : "OAuth authorization received. You can return to Obsidian.");
@@ -136,7 +148,7 @@ function isLoopbackHost(hostname: string): boolean {
 }
 
 function writeOAuthResponse(response: ServerResponse, statusCode: number, message: string): void {
-	response.writeHead(statusCode, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+	response.writeHead(statusCode, { "Referrer-Policy": "no-referrer", "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
 	response.end(message);
 }
 
