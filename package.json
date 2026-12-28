@@ -48,7 +48,7 @@
 		"vitest": "4.1.10"
 	},
 	"dependencies": {
-		"@azure/msal-node": "^5.4.1",
+		"@azure/msal-node": "^7.2.5",
 		"canvas-confetti": "^1.9.3"
 	},
 	"overrides": {
