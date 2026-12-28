@@ -1,3 +1,4 @@
+import { withoutManagedTasks } from "./task-organizer";
 import { queuePush } from "./push-queue";
 import { parseMarkdownTasks } from "./markdown-tasks";
 import { indexRemoteTasks, normalizedTitle, noteIdentity, matchLinkedTask } from "./task-matching";
@@ -19,14 +20,14 @@ export function pushNote(content: string, path: string, context: PushContext) {
 }
 
 async function executeNotePush(content: string, path: string, context: PushContext) {
-	const noteTasks = parseMarkdownTasks(content).map(task => ({
+	const noteTasks = parseMarkdownTasks(withoutManagedTasks(content)).map(task => ({
 		...task,
 		...noteIdentity(task.title, context.provider, context.listId, path),
 	}));
 	const keys = noteTasks.flatMap(task => task.key ? [task.key] : []);
 	if (new Set(keys).size !== keys.length) throw new Error("Duplicate sync block ID in note.");
 	if (!noteTasks.length)
-		throw new Error("No tasks found in the active note.");
+		throw new Error("No tasks to push. Generated sections are skipped.");
 	context.assertCurrent();
 	const existing = await context.service.fetchTasks(context.listId, true);
 	context.assertCurrent();

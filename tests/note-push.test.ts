@@ -1,3 +1,4 @@
+import { updateManagedTaskSection, GENERATED_START } from "../src/task-organizer";
 import { expect, it, vi } from "vitest";
 import { pushNote } from "../src/note-push";
 import type { TaskItem } from "../src/types";
@@ -71,4 +72,22 @@ it("releases the queue after a partial failure and retries using the saved ID", 
 	await expect(first).rejects.toThrow(/offline/);
 	await expect(retry).resolves.toMatchObject({ created: 0, completed: 1 });
 	expect(tasks).toHaveLength(1);
+});
+
+it("skips organized copies but pushes handwritten tasks on both sides", async () => {
+	const { push, tasks } = fixture();
+	const original = "- [ ] Ship ^sync-prod";
+	await push(original);
+	const generated = updateManagedTaskSection("- [ ] Before", original + "\n- [x] Ship");
+	await push(generated + "- [ ] After", "Tasks List.md");
+	expect(tasks.map(t => t.title)).toEqual(["Ship", "Before", "After"]);
+	expect(tasks[0].status).toBe("open");
+});
+
+it("does not contact the provider for generated-only notes or corrupt markers", async () => {
+	const { push, service } = fixture();
+	await expect(push(updateManagedTaskSection("", "- [ ] Ship ^sync-prod"), "Tasks List.md"))
+		.rejects.toThrow(/Generated sections/);
+	await expect(push(GENERATED_START + "\n- [x] Ship")).rejects.toThrow(/markers/);
+	expect(service.fetchTasks).not.toHaveBeenCalled();
 });
