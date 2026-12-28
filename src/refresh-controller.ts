@@ -3,6 +3,7 @@ export interface RefreshIdentity {
 	listId: string;
 	showCompleted: boolean;
 	generation: number;
+	revision?: number;
 }
 
 export type RefreshResult<T> = { status: "committed"; value: T } | { status: "discarded" };
@@ -11,6 +12,7 @@ function sameIdentity(left: RefreshIdentity, right: RefreshIdentity): boolean {
 	return left.provider === right.provider
 		&& left.listId === right.listId
 		&& left.showCompleted === right.showCompleted
+		&& left.revision === right.revision
 		&& left.generation === right.generation;
 }
 

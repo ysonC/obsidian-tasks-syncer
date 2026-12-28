@@ -64,6 +64,7 @@ export default class TaskSyncerPlugin extends Plugin {
 	private secretStore: SecretStore;
 	private refreshCoordinator: RefreshCoordinator<TaskItem[]>;
 	private generation = 0;
+	private taskRevision = 0;
 	private unloaded = false;
 	private oauthAbortController = new AbortController();
 	get api(): TaskService {
@@ -87,6 +88,7 @@ export default class TaskSyncerPlugin extends Plugin {
 				listId: this.providerSettings.selectedListId,
 				showCompleted: this.settings.showCompleted,
 				generation: this.generation,
+				revision: this.taskRevision,
 			}),
 			async (identity) =>
 				this.ensureRuntime().tasks.fetchTasks(
@@ -179,6 +181,7 @@ export default class TaskSyncerPlugin extends Plugin {
 		this.assertMutationContextCurrent(context);
 		const result = await mutation(context.service);
 		this.assertMutationContextCurrent(context);
+		this.taskRevision++;
 		return result;
 	}
 	async rebuildRuntime(): Promise<void> {
@@ -620,6 +623,7 @@ export default class TaskSyncerPlugin extends Plugin {
 						context.listId,
 						found.task.id,
 					);
+					this.taskRevision++;
 					this.assertMutationContextCurrent(context);
 				}
 				continue;
@@ -630,9 +634,11 @@ export default class TaskSyncerPlugin extends Plugin {
 			});
 			this.assertMutationContextCurrent(context);
 			existing.push(made);
+			this.taskRevision++;
 			if (task.key) this.app.saveLocalStorage(task.key, made.id);
 			if (task.completed) {
 				await context.service.completeTask(context.listId, made.id);
+				this.taskRevision++;
 				this.assertMutationContextCurrent(context);
 			}
 			created++;
@@ -659,6 +665,7 @@ export default class TaskSyncerPlugin extends Plugin {
 		if (matchRemoteTask(existing, title).status !== "none") return false;
 		this.assertMutationContextCurrent(context);
 		await context.service.createTask(context.listId, { title, dueDate });
+		this.taskRevision++;
 		this.assertMutationContextCurrent(context);
 		await this.refreshViewAndCache();
 		return true;
@@ -774,10 +781,12 @@ export default class TaskSyncerPlugin extends Plugin {
 						confirmCompletedTaskDeletion(this.app, details),
 					() => this.assertMutationContextCurrent(context),
 				),
-			() =>
-				this.runMutationInContext(context, () =>
-					this.refreshViewAndCache(),
-				),
+			async () => {
+				this.assertMutationContextCurrent(context);
+				this.taskRevision++;
+				await this.refreshViewAndCache();
+				this.assertMutationContextCurrent(context);
+			},
 		);
 	}
 	async refreshViewAndCache(): Promise<void> {

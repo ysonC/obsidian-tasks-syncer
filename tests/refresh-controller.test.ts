@@ -102,3 +102,19 @@ describe("RefreshCoordinator", () => {
 		expect(fetched).toEqual(["a"]);
 	});
 });
+
+it("queues a fresh read after a write even when the list is unchanged", async () => {
+	const identity = { provider: "ticktick", listId: "a", generation: 0, showCompleted: false, revision: 0 };
+	const pending = deferred<string>();
+	const commits: string[] = [];
+	const coordinator = new RefreshCoordinator(() => identity,
+		async snapshot => snapshot.revision ? "new" : pending.promise,
+		value => commits.push(value));
+	const before = coordinator.refresh();
+	identity.revision++;
+	const after = coordinator.refresh();
+	pending.resolve("old");
+	expect(await before).toEqual({ status: "discarded" });
+	await after;
+	expect(commits).toEqual(["new"]);
+});
