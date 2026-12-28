@@ -125,3 +125,9 @@ Automated tests mock Obsidian and provider/network boundaries; they do not use a
 ## License
 
 Task Syncer is released under the [MIT License](LICENSE). Copyright © 2026 Wyson Cheng.
+
+### Optional task identity for note pushes
+
+For a **new** task, append a unique Obsidian block ID such as `- [ ] Deploy ^sync-prod`. The first push creates a distinct remote task even if its title already exists. Later pushes use the saved remote ID, so changing either title does not create another task or propagate the rename. A missing linked task stops the push.
+
+Links are local to this device, vault, note path, provider and list. Moving a note, changing the block ID, clearing local storage or pushing from another device can create a new task. Keep IDs unique within the note. Untagged tasks still use title matching.

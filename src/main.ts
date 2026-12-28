@@ -41,7 +41,7 @@ import {
 } from "./delete-completed";
 import { confirmCompletedTaskDeletion } from "./delete-confirmation-modal";
 import { RefreshCoordinator } from "./refresh-controller";
-import { matchRemoteTask } from "./task-matching";
+import { matchRemoteTask, noteIdentity, matchLinkedTask } from "./task-matching";
 import {
 	GENERATED_END,
 	GENERATED_START,
@@ -593,7 +593,12 @@ export default class TaskSyncerPlugin extends Plugin {
 		const activeFile = this.app.workspace.getActiveFile();
 		if (!activeFile) throw new Error("No active file found.");
 		const content = await this.app.vault.read(activeFile);
-		const noteTasks = parseMarkdownTasks(content);
+		const noteTasks = parseMarkdownTasks(content).map(task => ({
+			...task,
+			...noteIdentity(task.title, context.provider, context.listId, activeFile.path),
+		}));
+		const keys = noteTasks.flatMap(task => task.key ? [task.key] : []);
+		if (new Set(keys).size !== keys.length) throw new Error("Duplicate sync block ID in note.");
 		if (!noteTasks.length)
 			throw new Error("No tasks found in the active note.");
 		this.assertMutationContextCurrent(context);
@@ -601,7 +606,9 @@ export default class TaskSyncerPlugin extends Plugin {
 		let created = 0;
 		this.assertMutationContextCurrent(context);
 		for (const task of noteTasks) {
-			const found = matchRemoteTask(existing, task.title);
+			const found = task.key
+				? matchLinkedTask(existing, this.app.loadLocalStorage(task.key))
+				: matchRemoteTask(existing, task.title);
 			if (found.status === "ambiguous")
 				throw new Error(
 					`Multiple remote tasks match “${task.title}”; no ambiguous task was changed.`,
@@ -623,6 +630,7 @@ export default class TaskSyncerPlugin extends Plugin {
 			});
 			this.assertMutationContextCurrent(context);
 			existing.push(made);
+			if (task.key) this.app.saveLocalStorage(task.key, made.id);
 			if (task.completed) {
 				await context.service.completeTask(context.listId, made.id);
 				this.assertMutationContextCurrent(context);
