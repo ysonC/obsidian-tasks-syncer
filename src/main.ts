@@ -41,7 +41,8 @@ import {
 } from "./delete-completed";
 import { confirmCompletedTaskDeletion } from "./delete-confirmation-modal";
 import { RefreshCoordinator } from "./refresh-controller";
-import { indexRemoteTasks, matchRemoteTask, normalizedTitle, noteIdentity, matchLinkedTask } from "./task-matching";
+import { pushNote } from "./note-push";
+import { matchRemoteTask } from "./task-matching";
 import {
 	GENERATED_END,
 	GENERATED_START,
@@ -596,68 +597,14 @@ export default class TaskSyncerPlugin extends Plugin {
 		const activeFile = this.app.workspace.getActiveFile();
 		if (!activeFile) throw new Error("No active file found.");
 		const content = await this.app.vault.read(activeFile);
-		const noteTasks = parseMarkdownTasks(content).map(task => ({
-			...task,
-			...noteIdentity(task.title, context.provider, context.listId, activeFile.path),
-		}));
-		const keys = noteTasks.flatMap(task => task.key ? [task.key] : []);
-		if (new Set(keys).size !== keys.length) throw new Error("Duplicate sync block ID in note.");
-		if (!noteTasks.length)
-			throw new Error("No tasks found in the active note.");
-		this.assertMutationContextCurrent(context);
-		const existing = await context.service.fetchTasks(context.listId, true);
-		this.assertMutationContextCurrent(context);
-		const index = indexRemoteTasks(existing);
-		const plan = new Map<string, { title: string; key?: string; id?: string; complete: boolean; line: number }>();
-		for (const task of noteTasks) {
-			const found = task.key
-				? matchLinkedTask(index.byId, this.app.loadLocalStorage(task.key))
-				: index.match(task.title);
-			if (found.status === "ambiguous")
-				throw new Error(`Multiple remote matches on line ${task.line + 1}. Nothing was pushed.`);
-			const remote = found.status === "matched" ? found.task : undefined;
-			const complete = task.completed && remote?.status !== "completed";
-			if (remote && !complete) continue;
-			const key = remote ? "id:" + remote.id : task.key ?? "title:" + normalizedTitle(task.title);
-			const prior = plan.get(key);
-			if (prior) prior.complete ||= complete;
-			else plan.set(key, { ...task, id: remote?.id, complete });
-		}
-
-		const summary = { created: 0, completed: 0, skipped: noteTasks.length - plan.size };
-		let processed = 0;
-		for (const task of plan.values()) {
-			try {
-				this.assertMutationContextCurrent(context);
-				let id = task.id;
-				if (!id) {
-					const made = await context.service.createTask(context.listId, { title: task.title });
-					id = made.id;
-					summary.created++;
-					this.taskRevision++;
-					if (task.key) this.app.saveLocalStorage(task.key, id);
-					this.assertMutationContextCurrent(context);
-				}
-				if (task.complete) {
-					await context.service.completeTask(context.listId, id);
-					summary.completed++;
-					this.taskRevision++;
-					this.assertMutationContextCurrent(context);
-				}
-				processed++;
-			} catch (error) {
-				let refreshWarning = "";
-				try {
-					this.assertMutationContextCurrent(context);
-					await this.refreshViewAndCache();
-				} catch {
-					refreshWarning = " Cache not refreshed.";
-				}
-				const reason = error instanceof Error ? error.message : "Unknown error";
-				throw new Error(`Push stopped at line ${task.line + 1}. ${summary.created} created, ${summary.completed} completed, ${summary.skipped} skipped, ${plan.size - processed - 1} remaining. ${reason}${refreshWarning}`);
-			}
-		}
-		return summary;
+		return pushNote(content, activeFile.path, {
+			...context,
+			assertCurrent: () => this.assertMutationContextCurrent(context),
+			loadLink: key => this.app.loadLocalStorage(key) as unknown,
+			saveLink: (key, id) => this.app.saveLocalStorage(key, id),
+			written: () => { this.taskRevision++; },
+			refresh: () => this.refreshViewAndCache(),
+		});
 	}
 	async pushOneTask(title: string, dueDate?: string): Promise<boolean> {
 		return this.pushOneTaskInContext(
