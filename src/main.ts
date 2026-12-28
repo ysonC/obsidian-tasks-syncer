@@ -1,3 +1,4 @@
+import { parseMarkdownTasks } from "./markdown-tasks";
 import { Plugin, TFile, normalizePath } from "obsidian";
 import { TaskSyncerSettingTab } from "./setting";
 import { VIEW_TYPE_TODO_SIDEBAR, TaskSidebarView } from "./right-sidebar-view";
@@ -592,14 +593,7 @@ export default class TaskSyncerPlugin extends Plugin {
 		const activeFile = this.app.workspace.getActiveFile();
 		if (!activeFile) throw new Error("No active file found.");
 		const content = await this.app.vault.read(activeFile);
-		const regex = /^-\s*\[( |x|X)\]\s+(.+)$/gm;
-		const noteTasks: Array<{ title: string; completed: boolean }> = [];
-		let match: RegExpExecArray | null;
-		while ((match = regex.exec(content)))
-			noteTasks.push({
-				completed: match[1].toLowerCase() === "x",
-				title: match[2].trim(),
-			});
+		const noteTasks = parseMarkdownTasks(content);
 		if (!noteTasks.length)
 			throw new Error("No tasks found in the active note.");
 		this.assertMutationContextCurrent(context);
@@ -664,14 +658,11 @@ export default class TaskSyncerPlugin extends Plugin {
 
 	async gatherTasks(): Promise<Map<string, string>> {
 		const output = new Map<string, string>();
-		const regex = /^\s*-\s*\[( |x|X)\]\s+(.*)$/gm;
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (file.path === "Tasks List.md") continue;
 			const content = await this.app.vault.read(file);
-			let match: RegExpExecArray | null;
-			while ((match = regex.exec(content))) {
-				const title = match[2].trim(),
-					state = match[1].toLowerCase() === "x" ? "[x]" : "[ ]";
+			for (const { title, completed } of parseMarkdownTasks(content, true)) {
+				const state = completed ? "[x]" : "[ ]";
 				if (!output.has(title) || state === "[x]")
 					output.set(title, state);
 			}
