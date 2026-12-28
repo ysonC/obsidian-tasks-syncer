@@ -201,6 +201,30 @@ describe("modal mutation identity", () => {
 		expect(plugin.saveSettings).not.toHaveBeenCalled();
 	});
 
+
+	it("preflights ambiguity before any creates", async () => {
+		const service = taskService();
+		const plugin = pluginWithService(service);
+		plugin.app = { workspace: { getActiveFile: () => ({ path: "a.md" }) },
+			vault: { read: async () => "- [ ] New\n- [x] Duplicate" } };
+		vi.mocked(service.fetchTasks).mockResolvedValue(["1", "2"].map(id =>
+			({ id, listId: "a", title: "Duplicate", status: "open" })));
+		await expect(plugin.pushTasksFromNote()).rejects.toThrow(/line 2/);
+		expect(service.createTask).not.toHaveBeenCalled();
+	});
+
+	it("reports confirmed writes and refreshes after partial failure", async () => {
+		const service = taskService();
+		const plugin = pluginWithService(service);
+		plugin.app = { workspace: { getActiveFile: () => ({ path: "a.md" }) },
+			vault: { read: async () => "- [ ] New\n- [x] new\n- [ ] Later" } };
+		plugin.refreshViewAndCache = vi.fn();
+		vi.mocked(service.createTask).mockResolvedValue({ id: "1", listId: "a", title: "New", status: "open" });
+		vi.mocked(service.completeTask).mockRejectedValue(new Error("offline"));
+		await expect(plugin.pushTasksFromNote()).rejects.toThrow(/1 created, 0 completed, 1 skipped, 1 remaining/);
+		expect(service.createTask).toHaveBeenCalledOnce();
+		expect(plugin.refreshViewAndCache).toHaveBeenCalledOnce();
+	});
 	it("does not continue a note push after provider identity changes during its fetch", async () => {
 		const pending = deferred<Awaited<ReturnType<TaskService["fetchTasks"]>>>();
 		const oldService = taskService();
