@@ -2,6 +2,24 @@
 
 All notable user-facing changes to Task Syncer are documented here.
 
+## [2.1.8] - 2026-12-28
+
+### Added
+
+- Append a unique block ID such as `^sync-prod` to a new checkbox to link it to a remote task on this device. Later pushes recognize the task even if its title changes. Links depend on the note path, provider, and list.
+
+### Changed
+
+- Showing due dates now sorts open tasks from oldest overdue to latest upcoming, followed by undated tasks. Completed tasks stay below open tasks.
+- Note pushes check for ambiguous matches before writing, look up titles more efficiently, and report partial progress if a request fails.
+
+### Fixed
+
+- TickTick sign-in with a localhost redirect now opens in the default browser so Google sign-in and consent share a session. The callback accepts extra response fields while checking the registered redirect and login state.
+- Overlapping pushes to the same list now run in sequence to prevent duplicates. Untagged checkboxes no longer complete linked tasks with the same title.
+- Note pushes skip generated task sections and fenced code examples. Empty checkboxes no longer pick up text from the next line.
+- Older refresh results can no longer overwrite newer task changes in the sidebar.
+
 ## [2.1.7] - 2026-09-07
 
 ### Fixed
