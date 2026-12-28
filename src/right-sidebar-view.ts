@@ -118,7 +118,6 @@ export class TaskSidebarView extends ItemView {
 					task.status === "open",
 			),
 			this.plugin.settings.showDueDate,
-			today,
 		);
 		if (!visible.length) {
 			this.taskContainer.createEl("p", { text: "No tasks found" });
