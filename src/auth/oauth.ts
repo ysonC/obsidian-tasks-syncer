@@ -111,6 +111,14 @@ function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: E
 		const callbackUrl = `${configuredRedirect.protocol}//${configuredRedirect.host}${request.url ?? "/"}`;
 		try {
 			const parsed = new URL(callbackUrl);
+			if (expectedState) {
+				// RFC 6749 §4.1.2: ignore extension fields, retaining every registered
+				// query value for the exact redirect check (including duplicates).
+				for (const key of Array.from(parsed.searchParams.keys())) {
+					if (!configuredRedirect.searchParams.has(key) && !["code", "state", "error"].includes(key))
+						parsed.searchParams.delete(key);
+				}
+			}
 			if (!isSameRedirect(parsed, configuredRedirect)) {
 				writeOAuthResponse(response, 404, "OAuth callback did not match the registered path or query parameters.");
 				return;
@@ -119,7 +127,8 @@ function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: E
 				const states = parsed.searchParams.getAll("state");
 				const code = parsed.searchParams.get("code");
 				const error = parsed.searchParams.get("error");
-				if (request.method !== "GET" || (!code && !error)) {
+				if (request.method !== "GET" || (!code && !error) ||
+					parsed.searchParams.getAll("code").length + parsed.searchParams.getAll("error").length !== 1) {
 					writeOAuthResponse(response, 400, "OAuth callback did not match the expected response. No authorization result received.");
 					return;
 				}
@@ -132,7 +141,7 @@ function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: E
 			}
 			const error = parsed.searchParams.get("error");
 			writeOAuthResponse(response, error ? 400 : 200, error ? "OAuth authorization failed. You can return to Obsidian." : "OAuth authorization received. You can return to Obsidian.");
-			finish(error ? new Error(`OAuth authorization failed: ${error}`) : undefined, callbackUrl);
+			finish(error ? new Error(`OAuth authorization failed: ${error}`) : undefined, expectedState ? parsed.href : callbackUrl);
 		} catch (error) {
 			writeOAuthResponse(response, 400, "OAuth callback was invalid. You can return to Obsidian.");
 			finish(error instanceof Error ? error : new Error(String(error)));

@@ -204,10 +204,24 @@ describe("TickTick system browser login", () => {
 		expect(await waitForGet(url)).toContain("did not match");
 		expect(await waitForGet(url + "?code=other&state=wrong")).toContain("current login state");
 		expect(await waitForGet(url + "?code=other&state=original&state=wrong")).toContain("current login state");
-		expect(await waitForGet(url + "?code=other&state=original&extra=x")).toContain("path or query");
+		expect(await waitForGet(url + "/other?code=other&state=original&extra=x")).toContain("path or query");
 		const callback = url + "/?code=test&state=original";
 		expect(await waitForGet(callback)).toContain("return to Obsidian");
 		await expect(result).resolves.toBe(callback);
+	});
+
+	it("ignores extension fields only after preserving the configured redirect and response parameters", async () => {
+		const base = "http://127.0.0.1:" + await getFreePort() + "/callback";
+		const result = openTickTickAuthorization(auth, base + "?tenant=a");
+		const query = "&code=test&state=original&scope=tasks%3Aread&extra=x";
+		for (const fixed of ["", "tenant=b", "tenant=a&tenant=b"]) {
+			expect(await waitForGet(base + "?" + fixed + query)).toContain("path or query");
+		}
+		const callback = base + "?tenant=a" + query;
+		expect(await waitForGet(callback + "&code=second")).toContain("expected response");
+		expect(await waitForGet(callback + "&error=denied")).toContain("expected response");
+		expect(await waitForGet(callback)).toContain("return to Obsidian");
+		await expect(result).resolves.toBe(base + "?tenant=a&code=test&state=original");
 	});
 
 	it("does not open the browser when the port is occupied and releases it on cancellation", async () => {
