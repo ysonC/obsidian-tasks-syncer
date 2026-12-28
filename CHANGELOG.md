@@ -20,6 +20,11 @@ All notable user-facing changes to Task Syncer are documented here.
 - Note pushes skip generated task sections and fenced code examples. Empty checkboxes no longer pick up text from the next line.
 - Older refresh results can no longer overwrite newer task changes in the sidebar.
 
+### Security
+
+- Updated Microsoft Authentication Library (MSAL) Node to 7.2.5 to address an OAuth authorization-code flow vulnerability. Updated affected `semver` versions to 7.8.6 and 6.3.2 to address a denial-of-service vulnerability in version-range parsing.
+- Updated build, test, and lint dependencies to resolve the remaining npm audit findings. The full and production-only audits both reported zero vulnerabilities.
+
 ## [2.1.7] - 2026-09-07
 
 ### Fixed
