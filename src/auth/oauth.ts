@@ -80,12 +80,12 @@ export async function openTickTickAuthorization(authUrl: string, redirectUrl: st
 		throw new Error("Invalid TickTick authorization URL.");
 	return new Promise<string>((resolve, reject) => {
 		const abort = () => finish(abortError());
-		const timeout = globalThis.setTimeout(() => finish(new Error("TickTick login timed out. Connect again.")), 300_000);
+		const timeout = window.setTimeout(() => finish(new Error("TickTick login timed out. Connect again.")), 300_000);
 		let settled = false;
 		function finish(error?: Error, url?: string) {
 			if (settled) return;
 			settled = true;
-			globalThis.clearTimeout(timeout);
+			window.clearTimeout(timeout);
 			signal?.removeEventListener("abort", abort);
 			server?.close();
 			if (error) reject(error);

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserWindow } from "@electron/remote";
 import { get } from "http";
 import { createServer } from "net";
@@ -193,6 +193,8 @@ describe("OAuth browser authorization", () => {
 });
 
 describe("TickTick system browser login", () => {
+	beforeEach(() => { vi.stubGlobal("window", { setTimeout, clearTimeout }); });
+	afterEach(() => { vi.unstubAllGlobals(); });
 	const auth = "https://ticktick.com/oauth/authorize?state=original";
 	it("opens the full request in the default browser and ignores unrelated callbacks", async () => {
 		const url = "http://127.0.0.1:" + await getFreePort();
