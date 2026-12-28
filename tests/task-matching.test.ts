@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchRemoteTask, noteIdentity, matchLinkedTask } from "../src/task-matching";
+import { indexRemoteTasks, matchRemoteTask, noteIdentity, matchLinkedTask } from "../src/task-matching";
 import type { TaskItem } from "../src/types";
 
 const task = (id: string, title: string, status: "open" | "completed" = "open"): TaskItem => ({ id, listId: "list", title, status });
@@ -22,7 +22,14 @@ it("binds explicit IDs across title changes and isolates lists", () => {
 	expect(noteIdentity("Ship ^sync-prod", "microsoft", "a", "note.md")).toEqual({ title: "Ship", key });
 	expect(noteIdentity("Ship ^sync-prod", "microsoft", "b", "note.md").key).not.toBe(key);
 	const items = [task("1", "Deploy"), task("2", "Ship")];
-	expect(matchLinkedTask(items, "1")).toEqual({ status: "matched", task: items[0] });
-	expect(matchLinkedTask(items, null)).toEqual({ status: "none" });
-	expect(() => matchLinkedTask(items, "3")).toThrow(/unavailable/);
+	expect(matchLinkedTask(indexRemoteTasks(items).byId, "1")).toEqual({ status: "matched", task: items[0] });
+	expect(matchLinkedTask(indexRemoteTasks(items).byId, null)).toEqual({ status: "none" });
+	expect(() => matchLinkedTask(indexRemoteTasks(items).byId, "3")).toThrow(/unavailable/);
+});
+
+it("indexes titles once across repeated lookups", () => {
+	let reads = 0;
+	const index = indexRemoteTasks([{ ...task("1", ""), get title() { reads++; return "Ship"; } }]);
+	for (let i = 0; i < 100; i++) expect(index.match("SHIP").status).toBe("matched");
+	expect(reads).toBe(1);
 });

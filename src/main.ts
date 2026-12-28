@@ -41,7 +41,7 @@ import {
 } from "./delete-completed";
 import { confirmCompletedTaskDeletion } from "./delete-confirmation-modal";
 import { RefreshCoordinator } from "./refresh-controller";
-import { matchRemoteTask, normalizedTitle, noteIdentity, matchLinkedTask } from "./task-matching";
+import { indexRemoteTasks, matchRemoteTask, normalizedTitle, noteIdentity, matchLinkedTask } from "./task-matching";
 import {
 	GENERATED_END,
 	GENERATED_START,
@@ -607,11 +607,12 @@ export default class TaskSyncerPlugin extends Plugin {
 		this.assertMutationContextCurrent(context);
 		const existing = await context.service.fetchTasks(context.listId, true);
 		this.assertMutationContextCurrent(context);
+		const index = indexRemoteTasks(existing);
 		const plan = new Map<string, { title: string; key?: string; id?: string; complete: boolean; line: number }>();
 		for (const task of noteTasks) {
 			const found = task.key
-				? matchLinkedTask(existing, this.app.loadLocalStorage(task.key))
-				: matchRemoteTask(existing, task.title);
+				? matchLinkedTask(index.byId, this.app.loadLocalStorage(task.key))
+				: index.match(task.title);
 			if (found.status === "ambiguous")
 				throw new Error(`Multiple remote matches on line ${task.line + 1}. Nothing was pushed.`);
 			const remote = found.status === "matched" ? found.task : undefined;

@@ -9,13 +9,29 @@ export type TaskMatch =
 	| { status: "matched"; task: TaskItem }
 	| { status: "ambiguous"; matches: number };
 
-/** Title matching is only a duplicate guard; ambiguous remote identity fails closed. */
+export function indexRemoteTasks(tasks: readonly TaskItem[]) {
+	const byId = new Map<string, TaskItem>();
+	const byTitle = new Map<string, TaskItem[]>();
+	for (const task of tasks) {
+		byId.set(task.id, task);
+		const key = normalizedTitle(task.title);
+		const group = byTitle.get(key);
+		if (group) group.push(task);
+		else byTitle.set(key, [task]);
+	}
+	return {
+		byId,
+		match(title: string): TaskMatch {
+			const matches = byTitle.get(normalizedTitle(title));
+			if (!matches) return { status: "none" };
+			if (matches.length > 1) return { status: "ambiguous", matches: matches.length };
+			return { status: "matched", task: matches[0] };
+		},
+	};
+}
+
 export function matchRemoteTask(tasks: readonly TaskItem[], title: string): TaskMatch {
-	const key = normalizedTitle(title);
-	const matches = tasks.filter(task => normalizedTitle(task.title) === key);
-	if (matches.length === 0) return { status: "none" };
-	if (matches.length > 1) return { status: "ambiguous", matches: matches.length };
-	return { status: "matched", task: matches[0] };
+	return indexRemoteTasks(tasks).match(title);
 }
 
 export function noteIdentity(title: string, provider: string, list: string, path: string) {
@@ -27,9 +43,9 @@ export function noteIdentity(title: string, provider: string, list: string, path
 	};
 }
 
-export function matchLinkedTask(tasks: readonly TaskItem[], id: unknown): TaskMatch {
+export function matchLinkedTask(tasks: ReadonlyMap<string, TaskItem>, id: unknown): TaskMatch {
 	if (id == null) return { status: "none" };
-	const task = tasks.find(item => item.id === id);
+	const task = typeof id === "string" && tasks.get(id);
 	if (!task) throw new Error("Linked task unavailable. Check the remote list before assigning a new block ID.");
 	return { status: "matched", task };
 }
