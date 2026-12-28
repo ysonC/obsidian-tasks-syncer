@@ -91,3 +91,31 @@ it("does not contact the provider for generated-only notes or corrupt markers", 
 	await expect(push(GENERATED_START + "\n- [x] Ship")).rejects.toThrow(/markers/);
 	expect(service.fetchTasks).not.toHaveBeenCalled();
 });
+
+it.each([true, false])("keeps linked and title-matched tasks distinct, tagged first = %s", async first => {
+	const { push, tasks, service } = fixture();
+	const tagged = "- [ ] Ship ^sync-prod";
+	await push(tagged);
+	const note = [tagged, "- [x] SHIP"];
+	if (!first) note.reverse();
+	await push(note.join("\n"));
+	await push(note.join("\n"));
+	expect(tasks.map(t => t.status)).toEqual(["open", "completed"]);
+	expect(service.completeTask).toHaveBeenCalledExactlyOnceWith("list", "2");
+});
+
+it("reserves a linked ID in other notes, including after a remote rename", async () => {
+	const { push, tasks } = fixture();
+	await push("- [ ] Ship ^sync-prod");
+	tasks[0].title = "Release";
+	await push("- [x] Release", "other.md");
+	expect(tasks.map(t => t.status)).toEqual(["open", "completed"]);
+});
+
+it("backfills existing links before resolving an earlier untagged checkbox", async () => {
+	const { context, push, tasks } = fixture();
+	tasks.push({ id: "1", title: "Ship", listId: "list", status: "open" });
+	context.saveLink('task-syncer:["ticktick","list","a.md","sync-prod"]', "1");
+	await push("- [x] Ship\n- [ ] Ship ^sync-prod");
+	expect(tasks.map(t => t.status)).toEqual(["open", "completed"]);
+});

@@ -31,7 +31,20 @@ async function executeNotePush(content: string, path: string, context: PushConte
 	context.assertCurrent();
 	const existing = await context.service.fetchTasks(context.listId, true);
 	context.assertCurrent();
-	const index = indexRemoteTasks(existing);
+	// Reverse links protect tagged tasks even when pushing a different note.
+	const ownerKey = (id: string) => "task-syncer:owner:" + JSON.stringify([context.provider, context.listId, id]);
+	const reserved = new Set<string>();
+	for (const key of keys) {
+		const id = context.loadLink(key);
+		if (typeof id !== "string") continue;
+		reserved.add(id);
+		// Backfill links created before reverse lookups were available.
+		if (context.loadLink(ownerKey(id)) == null) context.saveLink(ownerKey(id), key);
+	}
+	for (const task of existing) {
+		if (context.loadLink(ownerKey(task.id)) != null) reserved.add(task.id);
+	}
+	const index = indexRemoteTasks(existing, reserved);
 	const plan = new Map<string, { title: string; key?: string; id?: string; complete: boolean; line: number }>();
 	for (const task of noteTasks) {
 		const found = task.key
@@ -59,7 +72,10 @@ async function executeNotePush(content: string, path: string, context: PushConte
 				id = made.id;
 				summary.created++;
 				context.written();
-				if (task.key) context.saveLink(task.key, id);
+				if (task.key) {
+					context.saveLink(task.key, id);
+					context.saveLink(ownerKey(id), task.key);
+				}
 				context.assertCurrent();
 			}
 			if (task.complete) {

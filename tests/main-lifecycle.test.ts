@@ -205,7 +205,7 @@ describe("modal mutation identity", () => {
 	it("preflights ambiguity before any creates", async () => {
 		const service = taskService();
 		const plugin = pluginWithService(service);
-		plugin.app = { workspace: { getActiveFile: () => ({ path: "a.md" }) },
+		plugin.app = { loadLocalStorage: vi.fn(), workspace: { getActiveFile: () => ({ path: "a.md" }) },
 			vault: { read: async () => "- [ ] New\n- [x] Duplicate" } };
 		vi.mocked(service.fetchTasks).mockResolvedValue(["1", "2"].map(id =>
 			({ id, listId: "a", title: "Duplicate", status: "open" })));
@@ -216,7 +216,7 @@ describe("modal mutation identity", () => {
 	it("reports confirmed writes and refreshes after partial failure", async () => {
 		const service = taskService();
 		const plugin = pluginWithService(service);
-		plugin.app = { workspace: { getActiveFile: () => ({ path: "a.md" }) },
+		plugin.app = { loadLocalStorage: vi.fn(), workspace: { getActiveFile: () => ({ path: "a.md" }) },
 			vault: { read: async () => "- [ ] New\n- [x] new\n- [ ] Later" } };
 		plugin.refreshViewAndCache = vi.fn();
 		vi.mocked(service.createTask).mockResolvedValue({ id: "1", listId: "a", title: "New", status: "open" });

@@ -9,11 +9,12 @@ export type TaskMatch =
 	| { status: "matched"; task: TaskItem }
 	| { status: "ambiguous"; matches: number };
 
-export function indexRemoteTasks(tasks: readonly TaskItem[]) {
+export function indexRemoteTasks(tasks: readonly TaskItem[], reserved: ReadonlySet<string> = new Set()) {
 	const byId = new Map<string, TaskItem>();
 	const byTitle = new Map<string, TaskItem[]>();
 	for (const task of tasks) {
 		byId.set(task.id, task);
+		if (reserved.has(task.id)) continue;
 		const key = normalizedTitle(task.title);
 		const group = byTitle.get(key);
 		if (group) group.push(task);

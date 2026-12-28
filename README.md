@@ -131,3 +131,5 @@ Task Syncer is released under the [MIT License](LICENSE). Copyright © 2026 Wyso
 For a **new** task, append a unique Obsidian block ID such as `- [ ] Deploy ^sync-prod`. The first push creates a distinct remote task even if its title already exists. Later pushes use the saved remote ID, so changing either title does not create another task or propagate the rename. A missing linked task stops the push.
 
 Links are local to this device, vault, note path, provider and list. Moving a note, changing the block ID, clearing local storage or pushing from another device can create a new task. Keep IDs unique within the note. Untagged tasks still use title matching.
+
+Note pushes exclude linked remote IDs from title matching. An untagged checkbox with the same title creates a separate task if there is no unlinked match. For links saved before this change, push the original marked note once to register its IDs before pushing other notes with the same titles.
