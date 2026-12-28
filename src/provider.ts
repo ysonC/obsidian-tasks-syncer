@@ -1,7 +1,7 @@
 import { requestUrl } from "obsidian";
 import { AuthProvider } from "./auth";
 import { MicrosoftAuthProvider } from "./auth/microsoft";
-import { openOAuthWindow } from "./auth/oauth";
+import { openTickTickAuthorization } from "./auth/oauth";
 import { TickTickAuthProvider } from "./auth/ticktick";
 import { HttpClient } from "./http";
 import { TaskSyncerSettings, tokenCacheSecretId } from "./settings-model";
@@ -30,7 +30,7 @@ export function createProviderRuntime(id: ProviderId, settings: TaskSyncerSettin
 	};
 	const store = new SecretTokenStore(secrets, tokenCacheSecretId(id));
 	if (id === "ticktick") {
-		const auth = new TickTickAuthProvider(config, store, http, openOAuthWindow, undefined, signal);
+		const auth = new TickTickAuthProvider(config, store, http, openTickTickAuthorization, undefined, signal);
 		return { id, auth, tasks: new TickTickTaskService(() => auth.getAccessToken(), http, settings.timeZone, () => auth.logout()) };
 	}
 	const auth = new MicrosoftAuthProvider(config, store, { signal });

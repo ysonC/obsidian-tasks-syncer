@@ -3,9 +3,10 @@ import { BrowserWindow } from "@electron/remote";
 import { get } from "http";
 import { createServer } from "net";
 import { setTimeout as delay } from "timers/promises";
-import { isExactRedirect, openOAuthWindow } from "../src/auth/oauth";
+import { isExactRedirect, openOAuthWindow, openTickTickAuthorization } from "../src/auth/oauth";
 
-vi.mock("@electron/remote", () => ({ BrowserWindow: vi.fn() }));
+const openExternal = vi.hoisted(() => vi.fn());
+vi.mock("@electron/remote", () => ({ BrowserWindow: vi.fn(), shell: { openExternal } }));
 
 async function getFreePort(): Promise<number> {
 	return new Promise((resolve, reject) => {
@@ -189,4 +190,32 @@ describe("OAuth browser authorization", () => {
 		expect(close).toHaveBeenCalledOnce();
 	});
 
+});
+
+describe("TickTick system browser login", () => {
+	const auth = "https://ticktick.com/oauth/authorize?state=original";
+	it("opens the full request in the default browser and ignores unrelated callbacks", async () => {
+		const url = "http://127.0.0.1:" + await getFreePort();
+		const result = openTickTickAuthorization(auth, url);
+		await vi.waitFor(() => expect(openExternal).toHaveBeenCalledWith(auth));
+		expect(BrowserWindow).not.toHaveBeenCalled();
+		expect(await waitForGet(url)).toContain("did not match");
+		expect(await waitForGet(url + "?code=other&state=wrong")).toContain("did not match");
+		const callback = url + "/?code=test&state=original";
+		expect(await waitForGet(callback)).toContain("return to Obsidian");
+		await expect(result).resolves.toBe(callback);
+	});
+
+	it("does not open the browser when the port is occupied and releases it on cancellation", async () => {
+		const url = "http://127.0.0.1:" + await getFreePort();
+		const controller = new AbortController();
+		const first = openTickTickAuthorization(auth, url, controller.signal);
+		await vi.waitFor(() => expect(openExternal).toHaveBeenCalledOnce());
+		await expect(openTickTickAuthorization(auth, url)).rejects.toThrow(/callback port/);
+		expect(openExternal).toHaveBeenCalledOnce();
+		controller.abort();
+		await expect(first).rejects.toThrow(/abort/i);
+		vi.mocked(openExternal).mockRejectedValueOnce(new Error("browser unavailable"));
+		await expect(openTickTickAuthorization(auth, url)).rejects.toThrow(/default browser/);
+	});
 });

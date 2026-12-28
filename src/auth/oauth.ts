@@ -1,4 +1,4 @@
-import { BrowserWindow } from "@electron/remote";
+import { BrowserWindow, shell } from "@electron/remote";
 import { randomBytes } from "crypto";
 import { createServer, type Server, type ServerResponse } from "http";
 
@@ -68,7 +68,42 @@ export function openOAuthWindow(authUrl: string, redirectUrl: string, signal?: A
 	});
 }
 
-function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: Error, url?: string) => void): Server | undefined {
+/** Keep TickTick consent and Google sign-in in the same browser session. */
+export async function openTickTickAuthorization(authUrl: string, redirectUrl: string, signal?: AbortSignal): Promise<string> {
+	throwIfAborted(signal);
+	const redirect = new URL(redirectUrl);
+	if (redirect.protocol !== "http:" || !isLoopbackHost(redirect.hostname))
+		return openOAuthWindow(authUrl, redirectUrl, signal);
+	const auth = new URL(authUrl);
+	const state = auth.searchParams.get("state");
+	if (auth.origin !== "https://ticktick.com" || auth.pathname !== "/oauth/authorize" || !state)
+		throw new Error("Invalid TickTick authorization URL.");
+	return new Promise<string>((resolve, reject) => {
+		const abort = () => finish(abortError());
+		const timeout = globalThis.setTimeout(() => finish(new Error("TickTick login timed out. Connect again.")), 300_000);
+		let settled = false;
+		function finish(error?: Error, url?: string) {
+			if (settled) return;
+			settled = true;
+			globalThis.clearTimeout(timeout);
+			signal?.removeEventListener("abort", abort);
+			server?.close();
+			if (error) reject(error);
+			else resolve(url!);
+		}
+		const server = startLoopbackRedirectServer(redirect, finish, state);
+		if (!server) return finish(new Error("Invalid OAuth callback port."));
+		signal?.addEventListener("abort", abort, { once: true });
+		server.once("error", () => finish(new Error("Cannot listen on the TickTick callback port. Close any pending login and retry.")));
+		server.once("listening", () => {
+			if (settled) { server.close(); return; }
+			void Promise.resolve().then(() => shell.openExternal(authUrl))
+				.catch(() => finish(new Error("Could not open the default browser for TickTick.")));
+		});
+	});
+}
+
+function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: Error, url?: string) => void, expectedState?: string): Server | undefined {
 	if (configuredRedirect.protocol !== "http:" || !isLoopbackHost(configuredRedirect.hostname)) return undefined;
 	const port = Number(configuredRedirect.port || "80");
 	if (!Number.isInteger(port) || port <= 0 || port > 65535) return undefined;
@@ -76,7 +111,10 @@ function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: E
 		const callbackUrl = `${configuredRedirect.protocol}//${configuredRedirect.host}${request.url ?? "/"}`;
 		try {
 			const parsed = new URL(callbackUrl);
-			if (!isSameRedirect(parsed, configuredRedirect)) {
+			if (!isSameRedirect(parsed, configuredRedirect) || (expectedState && (
+				request.method !== "GET" || parsed.searchParams.get("state") !== expectedState ||
+				(!parsed.searchParams.get("code") && !parsed.searchParams.get("error"))
+			))) {
 				writeOAuthResponse(response, 404, "OAuth callback did not match this login request.");
 				return;
 			}
@@ -89,7 +127,7 @@ function startLoopbackRedirectServer(configuredRedirect: URL, finish: (error?: E
 		}
 	});
 	server.on("error", () => undefined);
-	server.listen(port, configuredRedirect.hostname);
+	server.listen(port, configuredRedirect.hostname.replace(/^\[|\]$/g, ""));
 	return server;
 }
 

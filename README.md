@@ -87,7 +87,7 @@ Task Syncer makes network requests only for the selected provider:
 - **TickTick OAuth:** `ticktick.com/oauth/authorize` and `ticktick.com/oauth/token` receive the client ID, redirect URL, scopes, random state, authorization code, client credentials, and token-exchange data needed to authenticate.
 - **TickTick Open API:** `api.ticktick.com/open/v1` receives the access token and project/task identifiers plus titles, completion state, due dates, and configured time zone as needed to list, create, update, complete, or delete TickTick data.
 
-OAuth authorization runs in an isolated Electron window and validates state and the configured redirect. Task Syncer has **no telemetry, analytics, advertising, or self-updater**. Updates are delivered through Obsidian Community Plugins or manually installed releases.
+TickTick with an HTTP loopback redirect opens the default browser for sign-in and consent. Return to Obsidian after authorization. The listener expires after five minutes. Microsoft and other redirect configurations use an isolated Electron window. Both flows validate state and the configured redirect. Task Syncer has **no telemetry, analytics, advertising, or self-updater**. Updates are delivered through Obsidian Community Plugins or manually installed releases.
 
 ## Local data and secrets
 

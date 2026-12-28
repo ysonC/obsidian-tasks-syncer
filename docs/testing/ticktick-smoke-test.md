@@ -14,7 +14,7 @@ This is an opt-in desktop test. Automated tests never call TickTick or read a re
 1. Run `npm ci`, `npm test`, and `npm run build`.
 2. Copy/link the plugin into the disposable vault and enable it.
 3. In Task Syncer settings select **TickTick**, enter client ID, client secret, exact redirect URL, and an IANA timezone such as `America/Toronto`.
-4. Click **Connect**. Confirm the isolated login window closes only on the configured redirect.
+4. Click **Connect**. For an HTTP localhost redirect, confirm the default browser opens. Sign in with Google, approve TickTick access, and verify the return-to-Obsidian message.
 5. Click **Load lists**, select the test list, and open the Task Syncer sidebar.
 6. Create a task with a due date. Verify its title/date in TickTick.
 7. Edit its title/date and verify the update.
